@@ -15,7 +15,6 @@ document was written. The CLI never calls a model and never touches the network.
 Each document has two halves: **Technical** for engineers and **Non-technical** for a product owner or
 tester, plus a generated Structure section the agent cannot get wrong.
 
-Status: development is paused.
 
 ## Why it is worth more the longer you use it
 

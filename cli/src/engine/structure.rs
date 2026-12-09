@@ -1770,3 +1770,6 @@ pub fn replace_section(text: &str, section: &str) -> String {
         format!("{body}\n\n{}", section.trim_end()) + "\n"
     }
 }
+#[cfg(test)]
+#[path = "structure_tests.rs"]
+mod tests;

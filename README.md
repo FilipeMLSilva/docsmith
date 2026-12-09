@@ -2,6 +2,8 @@
 
 Docsmith keeps a repository's documentation current. Your agent writes the documents; the CLI does everything that needs no model, so only the files that changed are rewritten.
 
+38 languages recognised, structure read for all of them.
+
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/what-dark-1992a4b2.svg"><img src="docs/readme/what-light-8dee6df7.svg" width="100%" alt="What it is. An agent skill and a small CLI. The agent writes the documents; the CLI picks the files, reads their structure, builds the plan and its cost, checks the document and tracks what changed. Each document has a Technical half and a Non-technical half, plus a generated Structure section."></picture>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/how-dark-093105db.svg"><img src="docs/readme/how-light-32a66c75.svg" width="100%" alt="How it works. 1. Status, cli: Which documented files changed since their document was written, and which have no document yet. 2. Select, cli: Ranks the files worth documenting. Tests, config, generated and vendored files are left out. 3. Plan, cli: Returns what to read, the structure facts and the cost in characters. No price is ever stated. 4. Write, your agent: A Technical half and a Non-technical half, written after you have seen the cost and said yes. 5. Check, cli: Refuses a document with a missing half, then adds the structure and a record of the source hashes. The CLI never calls a model and never touches the network."></picture>

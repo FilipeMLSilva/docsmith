@@ -161,6 +161,50 @@ else `.`; `--limit` defaults to 5. It errors if there is no index.
 
 If `stale_files` is above zero, run `index` again first.
 
+## Languages
+
+Docsmith recognises 38 languages (`cli/src/engine/languages.json`) and reads structure for all of them, in 31
+families. The reader is line based and has no parser: it finds declarations and their relations (on the
+declaration line, or in the body for Go embeds, `use` and `include`). Comments are skipped. Each
+family has a test in `cli/src/engine/structure_tests.rs`.
+
+| Family | Languages | Declarations extracted | Relations extracted |
+|---|---|---|---|
+| TypeScript / JavaScript | TypeScript, JavaScript, Vue, Svelte, Astro | class, interface, type, enum, namespace, functions and arrow-function constants | extends, implements |
+| Java | Java, Groovy | class, interface, enum, record, methods | extends, implements |
+| C# | C# | class, interface, struct, record, enum, namespace, methods | extends, implements |
+| Kotlin | Kotlin | class, interface, object, typealias, `fun` | extends, implements |
+| Scala | Scala | class, trait, object, enum, type, `def` | extends, mixes in (`with`) |
+| Swift | Swift | class, struct, enum, protocol, actor, extension, `func` | inherits or conforms, `extension` on |
+| Dart | Dart | class, mixin, extension, enum, typedef | extends, mixes in, implements, `on` |
+| PHP | PHP | class, interface, trait, enum, functions | extends, implements, `use` traits |
+| Python | Python | class, functions | base classes |
+| Ruby | Ruby | class, module, methods | superclass, `include`, `extend` |
+| Rust | Rust | struct, trait, impl, functions | trait bounds, `impl Trait for Type` |
+| Go | Go | struct, interface, functions and methods | embedded types, embedded interfaces |
+| C / C++ | C, C++ | class, struct, union, enum, namespace (types only, no functions) | base classes (C++) |
+| Objective-C | Objective-C | `@interface`, `@protocol`, `@implementation` | superclass, adopted protocols |
+| Solidity | Solidity | contract, interface, library, function, event, modifier, struct, enum, error | `is` bases |
+| Elixir | Elixir | defmodule, defimpl, functions | `use`, `@behaviour`, `for:` |
+| Erlang | Erlang | `-module`, functions | `-behaviour` |
+| Haskell | Haskell | module, data, class, instance, functions | class contexts, instances |
+| Clojure | Clojure | ns, defprotocol, defrecord, defn | protocols implemented by a record |
+| ML | OCaml, F# | module, type, class, exception, let functions | `inherit`, `interface ... with` |
+| Lua | Lua | functions | none |
+| Perl | Perl | package, subs | `use parent`, `@ISA` |
+| Shell | Shell | functions | none |
+| PowerShell | PowerShell | class, enum, functions | base types |
+| Zig | Zig | struct, enum, union (declared as constants), `fn` | none |
+| Nim | Nim | object types, `proc` | `of` base |
+| Julia | Julia | struct, abstract type, functions | `<:` supertype |
+| R | R | S4 and R6 classes, functions | `contains`, `inherit` |
+| Terraform | Terraform | resource, module, variable blocks | none |
+| Elm | Elm | type, type alias, functions | none |
+| Visual Basic | Visual Basic | class, Sub, Function | `Inherits`, `Implements` |
+
+Known gaps, pinned as ignored tests (`cargo test -- --ignored`): a Zig `pub fn` is not extracted, a hyphenated
+PowerShell function name is cut at the hyphen, and an OCaml `module type S` is named `type`.
+
 ## Safety rules
 
 - **No model, no network.** The CLI never calls a model and never opens a network connection. Only what your own agent

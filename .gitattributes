@@ -1,0 +1,3 @@
+* text=auto
+docsmith/scripts/docsmith text eol=lf
+*.exe binary

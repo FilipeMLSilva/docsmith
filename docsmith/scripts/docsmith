@@ -1,0 +1,31 @@
+#!/bin/sh
+# Picks the bundled docsmith binary for this platform and runs it with the given arguments.
+# Windows users: use docsmith.cmd (or call docsmith-windows-x64.exe directly).
+dir=$(cd "$(dirname "$0")" && pwd)
+case "$(uname -s)" in
+  Linux*) os=linux ;;
+  Darwin*) os=macos ;;
+  MINGW*|MSYS*|CYGWIN*) os=windows ;;
+  *) os=unknown ;;
+esac
+case "$(uname -m)" in
+  x86_64|amd64) arch=x64 ;;
+  arm64|aarch64) arch=arm64 ;;
+  *) arch=unknown ;;
+esac
+bin="$dir/docsmith-$os-$arch"
+[ "$os" = windows ] && bin="$bin.exe"
+if [ -x "$bin" ] || [ -f "$bin" ]; then
+  exec "$bin" "$@"
+fi
+if command -v docsmith >/dev/null 2>&1; then
+  exec docsmith "$@"
+fi
+cat >&2 <<EOF
+docsmith: no binary bundled for $os-$arch (looked for $bin).
+Bundled today: windows-x64. Linux and macOS binaries are not built yet.
+Build one from the repository root with Rust installed:
+  cargo install --path cli
+then run this launcher again (it uses 'docsmith' from your PATH).
+EOF
+exit 127

@@ -1,0 +1,198 @@
+# Docsmith, technical details
+
+The reference behind the [README](../README.md): what it is in full, the install paths, every command with its flags and
+JSON shape, the document format, how staleness is computed, and building from source.
+
+## Overview
+
+Docsmith is an agent skill plus a small CLI that keeps a repository's documentation current. The agent you
+already use (Claude Code, GitHub Copilot, any agent that reads the open Agent Skills format) writes the
+documents. The `docsmith` CLI does everything that needs no model: it picks the files worth documenting,
+reads their structure (types, inheritance, functions, across language families, without a parser), builds the
+plan and its cost in characters, checks the document, and tells the agent which files changed since the
+document was written. The CLI never calls a model and never touches the network.
+
+Each document has two halves: **Technical** for engineers and **Non-technical** for a product owner or
+tester, plus a generated Structure section the agent cannot get wrong.
+
+Status: development is paused.
+
+## Why it is worth more the longer you use it
+
+Numbers below are an illustration. One run on a fresh repo looks like any other generated documentation. The value is what happens next.
+
+| | First run | After three changes |
+|---|---|---|
+| `docsmith status` | all new: 40 files worth documenting, none documented | 3 of 12 documented files changed; refresh exactly those |
+| What the agent reads | the 12 best files | only the 3 changed files |
+| Cost shown before writing | 12 files, one request | 3 files, one request |
+| Documents | written | the 3 stale ones refreshed, the other 9 untouched |
+
+Documents carry a record of the content hash of each source file, so "what is stale" is a fact, not a guess.
+
+## Install
+
+Copy the `docsmith/` folder (the one holding `SKILL.md`) into a skills folder:
+
+- Claude Code, for you: `~/.claude/skills/docsmith`
+- Claude Code, for one repo: `.claude/skills/docsmith`
+- GitHub Copilot: `.github/skills/docsmith` in the repo (agent skills); or add a line to
+  `.github/copilot-instructions.md` telling the agent to follow `docsmith/SKILL.md`.
+
+Then ask the agent: "document this repo with docsmith", "refresh the docs after my changes", or "what do the
+docs say about refunds?".
+
+The release zip `docsmith-skill-<version>.zip` holds the skill folder with a binary for every platform in
+`scripts/`: `docsmith-windows-x64.exe`, `docsmith-linux-x64`, `docsmith-macos-arm64` and `docsmith-macos-x64`.
+The launchers pick the one for the machine (`scripts/docsmith` on Linux and macOS, `scripts/docsmith.cmd` on
+Windows) and fall back to a `docsmith` on your PATH. For any other platform, build one with Rust installed:
+`cargo install --path cli`.
+
+The skill folder in the repository itself bundles only the Windows x64 binary; the other three are added by the
+release workflow. Each binary and the zip are listed with their SHA-256 in `SHA256SUMS` on the release page.
+
+## The workflow the skill follows
+
+1. `status`: what changed since the documents were written, and what has no document yet.
+2. `select`: which files are worth documenting, and why the others were left out.
+3. `plan`: what to read, the structure facts, the prompt package and the cost.
+4. The agent shows the cost and waits for a yes.
+5. The agent writes the two halves, following `docsmith/references/format.md`.
+6. `check ... --write`: refuses an incomplete draft, otherwise writes the final document.
+
+To refresh: `status`, then `plan <repo> --changed`, rewrite only those documents, `check ... --write` over the same
+path. To answer a question: `index <docs-dir>`, then `search <query> --docs <docs-dir>`; every hit carries a
+`citation` of the form `file#anchor`.
+
+## The CLI
+
+```
+docsmith select <repo> [--max N]
+docsmith structure <file>
+docsmith plan <repo|files...> [--repo DIR] [--max N] [--context-chars N] [--changed]
+docsmith check <doc.md> [--repo DIR] [--file PATH]... [--write OUT]
+docsmith status <repo>
+docsmith index <docs-dir>
+docsmith search <query...> [--docs DIR] [--limit N]
+```
+
+JSON by default, `--human` for text. `check` exits 2 when a half is missing or a refused file is named.
+Build and test: `cargo test` at the repository root.
+
+Exit codes: `0` ok, `1` error (the JSON is `{"error": "..."}`, or the message on stderr with `--human`), `2` `check`
+refused the document. `--help`, `-h` or `help` print the usage.
+
+### Command reference
+
+Output is pretty-printed JSON on stdout. Paths are relative to the repository, with forward slashes.
+
+**`select <repo> [--max N]`** ranks the files worth documenting. `--max` defaults to 12.
+
+```json
+{"repo": "...", "max": 12, "candidates": 40,
+ "selected": [{"path": "src/services/billing.ts", "score": 8, "reason": "in a business-logic or UI folder", "chars": 4210}],
+ "more_candidates": 28,
+ "excluded": [{"path": "src/generated/api.ts", "reason": "generated code"}]}
+```
+
+Reasons for exclusion include: hidden folder, vendored code or build output, tests, mocks or fixtures folder, a
+folder with no business logic (utils, config, scripts, migrations, generated), test file, generated code, config
+file, declaration, minified or generated file, index file (re-exports only), low-value location, and secret-shaped
+names (`.env`, `.env.*`, `id_rsa*`, `id_ed25519*`, `.pem`, `.key`, `.p12`, `.pfx`, `.jks`, `.kdbx`).
+
+**`structure <file>`** reads one file without a model.
+
+```json
+{"file": "src/services/billing.ts", "language": "typescript",
+ "declarations": [{"line": 12, "kind": "class", "name": "Billing", "member": false,
+                   "relations": [{"relation": "extends", "target": "Base"}]}]}
+```
+
+**`plan <repo|files...> [--repo DIR] [--max N] [--context-chars N] [--changed]`** builds the plan. Give one folder to
+plan the best files (up to `--max`), or file paths with `--repo` (default `.`). `--changed` plans only the files
+`status` reports as changed. `--context-chars` caps the characters shown; files over their share are shown as an
+excerpt with an outline.
+
+```json
+{"files": ["..."], "read": [{"path": "...", "total_chars": 9120, "read": "whole file", "shown_chars": 9120}],
+ "cost": {"input_chars": 31000, "request_count": 1, "note": "characters and request count only; no price is invented, ..."},
+ "plan_id": "...", "dropped": [], "refused_secret_shaped": 0,
+ "structure": "...", "prompt": "..."}
+```
+
+`read` is `"whole file"` or `"excerpt with an outline"`. When nothing qualifies the JSON has `files: []`,
+`request_count: 0`, `input_chars: 0` and a `note`.
+
+**`check <doc.md> [--repo DIR] [--file PATH]... [--write OUT] [--context-chars N]`** validates a draft. Without
+`--file` the source files are read from the "Source files used" block of an already rendered document.
+
+```json
+{"ok": true, "technical_chars": 1800, "non_technical_chars": 900, "files": ["..."],
+ "partial_source": [], "warnings": [], "written": "docs/billing.md", "rendered": "..."}
+```
+
+On refusal (exit 2): `{"ok": false, "errors": ["..."]}`. Errors: a half is missing, a file cannot be read, a file is
+not worth documenting (test, config, generated or vendored), or a file has secret-shaped content.
+
+**`status <repo>`**
+
+```json
+{"summary": "3 of 12 documented file(s) changed since their document was written; 9 fresh, 0 missing, 28 not yet documented",
+ "documents": [{"doc": "docs/billing.md", "files": [{"path": "src/services/billing.ts", "state": "changed"}]}],
+ "refresh": ["src/services/billing.ts"], "missing": [], "fresh_count": 9, "undocumented": ["..."]}
+```
+
+`state` is `fresh`, `changed` or `missing`. With no document found the summary starts `all new`.
+
+**`index <docs-dir>`** builds or updates the search index in `<docs-dir>/.docsmith/`; only changed documents are re-read.
+
+```json
+{"indexed_files": 3, "removed_files": 0, "chunk_count": 41, "added": [], "changed": ["..."], "removed": [],
+ "unchanged_files": 9, "index": "docs/.docsmith/docs-index.json"}
+```
+
+**`search <query...> [--docs DIR] [--limit N]`** ranks sections (BM25). `--docs` defaults to `docs` if it exists,
+else `.`; `--limit` defaults to 5. It errors if there is no index.
+
+```json
+{"query": "refunds", "stale_files": 0,
+ "hits": [{"file": "docs/billing.md", "heading": "Refunds", "citation": "docs/billing.md#refunds",
+           "heading_path": ["Technical", "Refunds"], "score": 3.2, "snippet": "..."}]}
+```
+
+If `stale_files` is above zero, run `index` again first.
+
+## Document format
+
+See `docsmith/references/format.md` and `docsmith/references/example.md`. In short, a document has `## Technical`
+and `## Non-technical`, and `check --write` adds a header naming the source files (with a "Partial source" note when
+a file was only partly shown), a `## Structure (read from the code)` section, and a final comment
+`<!-- docsmith-sources: {...} -->` with each source file's content hash. Leave that comment in place.
+
+## How staleness is computed
+
+`status` walks the repository for Markdown files (skipping hidden folders, vendored code and build output) and reads
+the `docsmith-sources` comment of each. For every recorded file it hashes the file now (a 64-bit FNV-1a content hash,
+16 hex digits) and compares it with the recorded one: equal is `fresh`, different is `changed`, unreadable is
+`missing`. A file is `undocumented` when the selection ranks it worth documenting and no document records it.
+Nothing is compared by date, so touching a file without changing it does not make a document stale.
+
+## Building from source
+
+Rust (stable) is all it takes. The engine is vendored under `cli/src/engine`, with no path dependencies.
+
+```
+cargo build --release          # target/release/docsmith
+cargo test                     # at the repository root
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+```
+
+CI (`.github/workflows/ci.yml`) runs formatting, clippy with warnings denied, and the tests on Windows, Linux and
+macOS for every pull request and every push to `main`. A tag `vX.Y.Z` that matches `cli/Cargo.toml` runs
+`.github/workflows/release.yml`: it tests, builds `docsmith` for windows-x64, linux-x64, macos-arm64 and macos-x64,
+and attaches the four binaries, `SHA256SUMS` and the skill zip to the GitHub release.
+
+## Credit
+
+Docsmith is built on the J.O.B.S documentation engine.

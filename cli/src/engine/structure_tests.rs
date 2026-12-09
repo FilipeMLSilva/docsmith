@@ -437,12 +437,10 @@ fn family_visual_basic() {
     );
 }
 
-// Known gaps in the extractor, kept as ignored tests so they are visible and fail loudly once fixed.
-// Run them with `cargo test -- --ignored`.
+// Regression tests for extractor bugs that were found and fixed.
 
 #[test]
-#[ignore = "known gap: a Zig `pub fn` is not extracted (only a private `fn` is)"]
-fn gap_zig_pub_fn() {
+fn regression_zig_pub_fn() {
     assert_eq!(
         funcs("a.zig", "pub fn add(a: i32) i32 {\n    return a;\n}\n"),
         ["add"]
@@ -450,14 +448,12 @@ fn gap_zig_pub_fn() {
 }
 
 #[test]
-#[ignore = "known gap: a hyphenated PowerShell function name is cut at the hyphen"]
-fn gap_powershell_verb_noun_name() {
+fn regression_powershell_verb_noun_name() {
     assert_eq!(funcs("a.ps1", "function Get-Offer {\n}\n"), ["Get-Offer"]);
 }
 
 #[test]
-#[ignore = "known gap: an OCaml `module type S` is named `type`"]
-fn gap_ocaml_module_type_name() {
+fn regression_ocaml_module_type_name() {
     assert_eq!(
         types("a.ml", "module type S = sig end\n"),
         ["module type S"]
@@ -594,4 +590,45 @@ fn non_ascii_sources_keep_their_structure() {
     for max in 1..60 {
         let _ = prompt_block("src/a.kt", &s, 5, max);
     }
+}
+
+#[test]
+fn regression_zig_pub_fn_next_to_private_fn() {
+    assert_eq!(
+        funcs(
+            "a.zig",
+            "pub fn add(a: i32) i32 {\n    return a;\n}\nfn sub(a: i32) i32 {\n    return a;\n}\n"
+        ),
+        ["add", "sub"]
+    );
+}
+
+#[test]
+fn regression_powershell_names_with_hyphen_and_scope() {
+    assert_eq!(
+        funcs(
+            "a.ps1",
+            "function Get-Offer {\n}\nfunction global:Run-It {\n}\nfunction Total {\n}\n"
+        ),
+        ["Get-Offer", "global:Run-It", "Total"]
+    );
+}
+
+#[test]
+fn regression_ocaml_module_and_module_type_names() {
+    assert_eq!(
+        types(
+            "a.ml",
+            "module type S = sig end\nmodule M : S = struct end\n"
+        ),
+        ["module type S", "module M"]
+    );
+}
+
+#[test]
+fn hyphens_stay_out_of_names_in_other_families() {
+    assert_eq!(funcs("a.sh", "deploy-it() {\n}\n"), Vec::<String>::new());
+    assert_eq!(funcs("a.lua", "function my-name(x) end\n"), ["my"]);
+    assert_eq!(funcs("a.ts", "function load-x() {}\n"), ["load"]);
+    assert_eq!(types("a.kt", "class Offer-X : Base()\n"), ["class Offer"]);
 }

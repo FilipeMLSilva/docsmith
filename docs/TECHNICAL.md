@@ -189,12 +189,12 @@ family has a test in `cli/src/engine/structure_tests.rs`.
 | Erlang | Erlang | `-module`, functions | `-behaviour` |
 | Haskell | Haskell | module, data, class, instance, functions | class contexts, instances |
 | Clojure | Clojure | ns, defprotocol, defrecord, defn | protocols implemented by a record |
-| ML | OCaml, F# | module, type, class, exception, let functions | `inherit`, `interface ... with` |
+| ML | OCaml, F# | module, module type, type, class, exception, let functions | `inherit`, `interface ... with` |
 | Lua | Lua | functions | none |
 | Perl | Perl | package, subs | `use parent`, `@ISA` |
 | Shell | Shell | functions | none |
-| PowerShell | PowerShell | class, enum, functions | base types |
-| Zig | Zig | struct, enum, union (declared as constants), `fn` | none |
+| PowerShell | PowerShell | class, enum, functions (Verb-Noun names whole) | base types |
+| Zig | Zig | struct, enum, union (declared as constants), `fn` and `pub fn` | none |
 | Nim | Nim | object types, `proc` | `of` base |
 | Julia | Julia | struct, abstract type, functions | `<:` supertype |
 | R | R | S4 and R6 classes, functions | `contains`, `inherit` |
@@ -202,8 +202,8 @@ family has a test in `cli/src/engine/structure_tests.rs`.
 | Elm | Elm | type, type alias, functions | none |
 | Visual Basic | Visual Basic | class, Sub, Function | `Inherits`, `Implements` |
 
-Known gaps, pinned as ignored tests (`cargo test -- --ignored`): a Zig `pub fn` is not extracted, a hyphenated
-PowerShell function name is cut at the hyphen, and an OCaml `module type S` is named `type`.
+Function names keep a hyphen only in PowerShell (`Get-Offer`, `global:Run-It`). Zig `pub fn` is read like `fn`,
+and an OCaml `module type S` is a `module type` named `S`.
 
 ## Safety rules
 

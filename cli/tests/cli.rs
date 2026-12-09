@@ -381,3 +381,167 @@ fn index_is_incremental_and_search_cites_the_heading() {
     assert_eq!(code, 1);
     assert!(e["error"].as_str().unwrap().contains("docsmith index"));
 }
+
+fn run_raw(args: &[&str]) -> (String, i32) {
+    let out = Command::new(env!("CARGO_BIN_EXE_docsmith"))
+        .args(args)
+        .output()
+        .expect("docsmith runs");
+    let mut text = String::from_utf8_lossy(&out.stdout).to_string();
+    text.push_str(&String::from_utf8_lossy(&out.stderr));
+    (text, out.status.code().unwrap_or(-1))
+}
+
+#[test]
+fn select_max_limits_the_list_and_counts_the_rest() {
+    let r = Repo::new("selectmax");
+    let (j, _) = run(&["select", &r.s(), "--max", "2"]);
+    assert_eq!(j["max"], 2);
+    assert_eq!(j["selected"].as_array().unwrap().len(), 2);
+    let total = j["candidates"].as_u64().unwrap();
+    assert_eq!(j["more_candidates"].as_u64().unwrap(), total - 2);
+    let first = &j["selected"][0];
+    assert!(
+        first["reason"].as_str().is_some()
+            && first["score"].is_number()
+            && first["chars"].is_number()
+    );
+}
+
+#[test]
+fn plan_max_limits_files_and_an_empty_plan_says_so() {
+    let r = Repo::new("planmax");
+    let (j, _) = run(&["plan", &r.s(), "--max", "2"]);
+    assert_eq!(j["files"].as_array().unwrap().len(), 2);
+    assert_eq!(j["read"].as_array().unwrap().len(), 2);
+    // A folder with nothing worth documenting gives an empty plan with a note, not an error.
+    let empty = r.0.join("empty");
+    fs::create_dir_all(&empty).unwrap();
+    let (e, code) = run(&["plan", &empty.to_string_lossy()]);
+    assert_eq!(code, 0);
+    assert_eq!(e["files"].as_array().unwrap().len(), 0);
+    assert_eq!(
+        e["cost"]["request_count"].as_u64().unwrap_or(0) + e["request_count"].as_u64().unwrap_or(0),
+        0
+    );
+}
+
+#[test]
+fn check_refuses_a_file_with_secret_shaped_content() {
+    let r = Repo::new("checksecret");
+    let token = format!(
+        "ghp_{}",
+        "a1B2c3D4e5".repeat(4).chars().take(36).collect::<String>()
+    );
+    fs::write(
+        r.0.join("src/services/leak.ts"),
+        format!("export const t = \"{token}\";\n"),
+    )
+    .unwrap();
+    let doc = r.0.join("d.md");
+    fs::write(&doc, DOC).unwrap();
+    let out = r.p("docs/leak.md");
+    let (j, code) = run(&[
+        "check",
+        &doc.to_string_lossy(),
+        "--repo",
+        &r.s(),
+        "--file",
+        "src/services/leak.ts",
+        "--write",
+        &out,
+    ]);
+    assert_eq!(code, 2);
+    assert_eq!(j["ok"], false);
+    assert!(j["errors"].to_string().contains("secret"));
+    assert!(!j.to_string().contains(&token));
+    assert!(
+        !Path::new(&out).exists(),
+        "nothing is written when the check refuses"
+    );
+}
+
+#[test]
+fn a_refused_check_writes_nothing() {
+    let r = Repo::new("checknowrite");
+    let bad = r.0.join("bad.md");
+    fs::write(&bad, "## Non-technical\n\nOnly the plain half.\n").unwrap();
+    let out = r.p("docs/x.md");
+    let (j, code) = run(&[
+        "check",
+        &bad.to_string_lossy(),
+        "--repo",
+        &r.s(),
+        "--file",
+        "src/services/billing.ts",
+        "--write",
+        &out,
+    ]);
+    assert_eq!(code, 2);
+    assert!(j["errors"][0].as_str().unwrap().contains("Technical"));
+    assert!(!Path::new(&out).exists());
+}
+
+#[test]
+fn search_limits_hits_and_returns_none_when_nothing_matches() {
+    let r = Repo::new("search");
+    let docs = r.p("docs");
+    fs::create_dir_all(&docs).unwrap();
+    let mut body = String::from("# Guide\n");
+    for i in 0..6 {
+        body.push_str(&format!(
+            "\n## Topic {i}\n\nThe refund rule number {i} applies to every customer order.\n"
+        ));
+    }
+    fs::write(r.0.join("docs/g.md"), body).unwrap();
+    run(&["index", &docs]);
+    let (j, _) = run(&["search", "refund", "rule", "--docs", &docs, "--limit", "3"]);
+    assert_eq!(j["hits"].as_array().unwrap().len(), 3);
+    assert_eq!(j["stale_files"], 0);
+    for h in j["hits"].as_array().unwrap() {
+        let c = h["citation"].as_str().unwrap();
+        assert!(c.starts_with("g.md#") && c.len() > 5, "{c}");
+        assert!(h["heading_path"].is_array() && h["score"].is_number() && h["snippet"].is_string());
+    }
+    let (n, code) = run(&["search", "zebra", "quantum", "--docs", &docs]);
+    assert_eq!(code, 0);
+    assert_eq!(n["hits"].as_array().unwrap().len(), 0);
+    // Editing a document makes the index stale until `index` runs again.
+    fs::write(r.0.join("docs/g.md"), "# Guide\n\nChanged.\n").unwrap();
+    let (s, _) = run(&["search", "refund", "--docs", &docs]);
+    assert_eq!(s["stale_files"], 1);
+}
+
+#[test]
+fn index_drops_a_deleted_document() {
+    let r = Repo::new("indexdel");
+    let docs = r.p("docs");
+    fs::create_dir_all(&docs).unwrap();
+    fs::write(r.0.join("docs/a.md"), "# A\n\nAlpha text here.\n").unwrap();
+    fs::write(r.0.join("docs/b.md"), "# B\n\nBeta text here.\n").unwrap();
+    run(&["index", &docs]);
+    fs::remove_file(r.0.join("docs/b.md")).unwrap();
+    let (j, _) = run(&["index", &docs]);
+    assert_eq!(j["removed_files"], 1);
+    assert_eq!(paths(&j["removed"]), vec!["b.md"]);
+    let (s, _) = run(&["search", "beta", "--docs", &docs]);
+    assert_eq!(s["hits"].as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn human_flag_prints_text_and_errors_exit_one() {
+    let r = Repo::new("human");
+    let (text, code) = run_raw(&["status", &r.s(), "--human"]);
+    assert_eq!(code, 0);
+    assert!(serde_json::from_str::<Value>(&text).is_err());
+    assert!(text.contains("all new"));
+    let (text, code) = run_raw(&["bogus"]);
+    assert_eq!(code, 1);
+    assert!(text.contains("unknown command"));
+    let (text, code) = run_raw(&["--help"]);
+    assert_eq!(code, 1);
+    assert!(text.contains("docsmith select"));
+    let (e, code) = run(&["select", &r.p("does-not-exist")]);
+    assert_eq!(code, 1);
+    assert!(e["error"].is_string());
+}

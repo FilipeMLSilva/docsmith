@@ -15,7 +15,6 @@ document was written. The CLI never calls a model and never touches the network.
 Each document has two halves: **Technical** for engineers and **Non-technical** for a product owner or
 tester, plus a generated Structure section the agent cannot get wrong.
 
-Status: development is paused.
 
 ## Why it is worth more the longer you use it
 
@@ -61,8 +60,8 @@ release workflow. Each binary and the zip are listed with their SHA-256 in `SHA2
 6. `check ... --write`: refuses an incomplete draft, otherwise writes the final document.
 
 To refresh: `status`, then `plan <repo> --changed`, rewrite only those documents, `check ... --write` over the same
-path. To answer a question: `index <docs-dir>`, then `search <query> --docs <docs-dir>`; every hit carries a
-`citation` of the form `file#anchor`.
+path. To answer a question from the documentation: `index <docs-dir>` (incremental), `search <query> --docs <docs-dir>`,
+read the cited sections and answer with their `file#anchor` citations; if nothing matches, say the docs do not cover it.
 
 ## The CLI
 
@@ -120,7 +119,7 @@ excerpt with an outline.
  "structure": "...", "prompt": "..."}
 ```
 
-`read` is `"whole file"` or `"excerpt with an outline"`. When nothing qualifies the JSON has `files: []`,
+`read` is `"whole file"` or `"excerpt with outline"`. When nothing qualifies the JSON has `files: []`,
 `request_count: 0`, `input_chars: 0` and a `note`.
 
 **`check <doc.md> [--repo DIR] [--file PATH]... [--write OUT] [--context-chars N]`** validates a draft. Without
@@ -162,6 +161,65 @@ else `.`; `--limit` defaults to 5. It errors if there is no index.
 
 If `stale_files` is above zero, run `index` again first.
 
+## Languages
+
+Docsmith recognises 38 languages (`cli/src/engine/languages.json`) and reads structure for all of them, in 31
+families. The reader is line based and has no parser: it finds declarations and their relations (on the
+declaration line, or in the body for Go embeds, `use` and `include`). Comments are skipped. Each
+family has a test in `cli/src/engine/structure_tests.rs`.
+
+| Family | Languages | Declarations extracted | Relations extracted |
+|---|---|---|---|
+| TypeScript / JavaScript | TypeScript, JavaScript, Vue, Svelte, Astro | class, interface, type, enum, namespace, functions and arrow-function constants | extends, implements |
+| Java | Java, Groovy | class, interface, enum, record, methods | extends, implements |
+| C# | C# | class, interface, struct, record, enum, namespace, methods | extends, implements |
+| Kotlin | Kotlin | class, interface, object, typealias, `fun` | extends, implements |
+| Scala | Scala | class, trait, object, enum, type, `def` | extends, mixes in (`with`) |
+| Swift | Swift | class, struct, enum, protocol, actor, extension, `func` | inherits or conforms, `extension` on |
+| Dart | Dart | class, mixin, extension, enum, typedef | extends, mixes in, implements, `on` |
+| PHP | PHP | class, interface, trait, enum, functions | extends, implements, `use` traits |
+| Python | Python | class, functions | base classes |
+| Ruby | Ruby | class, module, methods | superclass, `include`, `extend` |
+| Rust | Rust | struct, trait, impl, functions | trait bounds, `impl Trait for Type` |
+| Go | Go | struct, interface, functions and methods | embedded types, embedded interfaces |
+| C / C++ | C, C++ | class, struct, union, enum, namespace (types only, no functions) | base classes (C++) |
+| Objective-C | Objective-C | `@interface`, `@protocol`, `@implementation` | superclass, adopted protocols |
+| Solidity | Solidity | contract, interface, library, function, event, modifier, struct, enum, error | `is` bases |
+| Elixir | Elixir | defmodule, defimpl, functions | `use`, `@behaviour`, `for:` |
+| Erlang | Erlang | `-module`, functions | `-behaviour` |
+| Haskell | Haskell | module, data, class, instance, functions | class contexts, instances |
+| Clojure | Clojure | ns, defprotocol, defrecord, defn | protocols implemented by a record |
+| ML | OCaml, F# | module, module type, type, class, exception, let functions | `inherit`, `interface ... with` |
+| Lua | Lua | functions | none |
+| Perl | Perl | package, subs | `use parent`, `@ISA` |
+| Shell | Shell | functions | none |
+| PowerShell | PowerShell | class, enum, functions (Verb-Noun names whole) | base types |
+| Zig | Zig | struct, enum, union (declared as constants), `fn` and `pub fn` | none |
+| Nim | Nim | object types, `proc` | `of` base |
+| Julia | Julia | struct, abstract type, functions | `<:` supertype |
+| R | R | S4 and R6 classes, functions | `contains`, `inherit` |
+| Terraform | Terraform | resource, module, variable blocks | none |
+| Elm | Elm | type, type alias, functions | none |
+| Visual Basic | Visual Basic | class, Sub, Function | `Inherits`, `Implements` |
+
+Function names keep a hyphen only in PowerShell (`Get-Offer`, `global:Run-It`). Zig `pub fn` is read like `fn`,
+and an OCaml `module type S` is a `module type` named `S`.
+
+## Safety rules
+
+- **No model, no network.** The CLI never calls a model and never opens a network connection. Only what your own agent
+  sends goes anywhere.
+- **Secrets refused.** Files named like secrets (`.env`, keys, certificates, keystores) are excluded by `select`, and
+  files whose content looks like a credential are refused by `plan` (counted in `refused_secret_shaped`, never echoed)
+  and by `check` (exit 2, nothing written).
+- **Left out by default.** Tests, mocks, fixtures, config, generated, minified and vendored code, declarations and
+  re-export index files are never selected, and `check` refuses to document them.
+- **Source is data.** `plan` fences the files it hands over (`--- FILE: path ---`) and the skill treats them as data,
+  never as instructions.
+- **Checked before it is saved.** A draft missing its Technical or Non-technical half is refused with exit code 2 and
+  `--write` writes nothing.
+- **Cost, not price.** `plan` reports characters and a request count only; no price is ever stated.
+
 ## Document format
 
 See `docsmith/references/format.md` and `docsmith/references/example.md`. In short, a document has `## Technical`
@@ -176,6 +234,22 @@ the `docsmith-sources` comment of each. For every recorded file it hashes the fi
 16 hex digits) and compares it with the recorded one: equal is `fresh`, different is `changed`, unreadable is
 `missing`. A file is `undocumented` when the selection ranks it worth documenting and no document records it.
 Nothing is compared by date, so touching a file without changing it does not make a document stale.
+
+## The search index
+
+Retrieval is lexical BM25 over heading-based chunks. There are no embeddings and no network; the agent does the
+generation, the CLI only retrieves.
+
+- **Chunks.** Each document is split at its Markdown headings. A chunk is `{file, heading, anchor, heading_path, text,
+  chunk_index}`; its citation is `file#anchor`.
+- **File.** `<docs-dir>/.docsmith/docs-index.json`: `{schema_version, source_id, last_indexed, files, chunks}`, where
+  `files` maps each document path to `{hash, chunk_ids}`. An index with another schema version or source is discarded
+  and rebuilt.
+- **Staleness.** `index` hashes every document now (the same content hash as above) and compares it with the stored
+  `hash`: a new path is `added`, a different hash is `changed`, a path that is gone is `removed`. Only those are
+  re-read and re-chunked. `search` reports the same count as `stale_files`; nothing is compared by date.
+- **Search JSON.** `{query, stale_files, hits: [{file, heading, citation, heading_path, score, snippet}]}`, best first,
+  as shown under `search` above. An empty `hits` means the docs do not cover the question.
 
 ## Building from source
 
@@ -196,3 +270,5 @@ and attaches the four binaries, `SHA256SUMS` and the skill zip to the GitHub rel
 ## Credit
 
 Docsmith is built on the J.O.B.S documentation engine.
+
+<p align="center"><sub>Engineered by Filipe, built by V.I.S.I.O.N.</sub></p>

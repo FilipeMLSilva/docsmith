@@ -10,6 +10,6 @@ if %ERRORLEVEL%==0 (
   docsmith %*
   exit /b %ERRORLEVEL%
 )
-echo docsmith: no binary bundled for windows here (looked for %BIN%). 1>&2
+echo docsmith: no Windows x64 binary found here (looked for %BIN%). 1>&2
 echo Build one from the repository root with Rust installed: cargo install --path cli 1>&2
 exit /b 127

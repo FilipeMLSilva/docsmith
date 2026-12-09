@@ -1,0 +1,108 @@
+name: release
+
+# A tag `vX.Y.Z` builds the docsmith binary for four platforms on GitHub's runners, attaches each one with a
+# SHA256SUMS file to a GitHub release, and attaches a zip of the skill folder with every binary in scripts/.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - name: Tag matches cli/Cargo.toml
+        id: v
+        shell: bash
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          have=$(sed -n 's/^version = "\(.*\)"/\1/p' cli/Cargo.toml | head -n 1)
+          if [ "$ver" != "$have" ]; then echo "tag $GITHUB_REF_NAME does not match cli/Cargo.toml version $have"; exit 1; fi
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2.8.0
+      - run: cargo test --workspace
+
+  build:
+    needs: gate
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-latest
+            triple: x86_64-pc-windows-msvc
+            name: docsmith-windows-x64.exe
+            binary: docsmith.exe
+          - os: ubuntu-latest
+            triple: x86_64-unknown-linux-gnu
+            name: docsmith-linux-x64
+            binary: docsmith
+          - os: macos-latest
+            triple: aarch64-apple-darwin
+            name: docsmith-macos-arm64
+            binary: docsmith
+          - os: macos-latest
+            triple: x86_64-apple-darwin
+            name: docsmith-macos-x64
+            binary: docsmith
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - name: Rust toolchain
+        shell: bash
+        run: rustup toolchain install stable --profile minimal --target ${{ matrix.triple }} && rustup default stable
+      - uses: Swatinem/rust-cache@v2.8.0
+      - name: Build
+        shell: bash
+        run: cargo build --release --locked --target ${{ matrix.triple }} -p docsmith
+      - name: Name the binary for its platform
+        shell: bash
+        run: |
+          mkdir out
+          cp "target/${{ matrix.triple }}/release/${{ matrix.binary }}" "out/${{ matrix.name }}"
+      - name: Smoke test
+        shell: bash
+        run: ./out/${{ matrix.name }} --help || test $? -eq 1
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: bin-${{ matrix.name }}
+          path: out/${{ matrix.name }}
+          if-no-files-found: error
+
+  release:
+    needs: [gate, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/download-artifact@v4.3.0
+        with:
+          path: bins
+          pattern: bin-*
+          merge-multiple: true
+      - name: Checksums and the skill zip
+        env:
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: |
+          chmod +x bins/docsmith-linux-x64 bins/docsmith-macos-arm64 bins/docsmith-macos-x64
+          (cd bins && sha256sum docsmith-* > SHA256SUMS)
+          cat bins/SHA256SUMS
+          rm -f docsmith/scripts/docsmith-*
+          cp bins/docsmith-* docsmith/scripts/
+          chmod +x docsmith/scripts/docsmith docsmith/scripts/docsmith-linux-x64 docsmith/scripts/docsmith-macos-*
+          zip -r "docsmith-skill-${VERSION}.zip" docsmith
+          sha256sum "docsmith-skill-${VERSION}.zip" >> bins/SHA256SUMS
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" bins/docsmith-* bins/SHA256SUMS "docsmith-skill-${VERSION}.zip" \
+            --title "Docsmith ${VERSION}" --generate-notes --verify-tag

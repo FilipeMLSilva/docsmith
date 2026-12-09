@@ -1,64 +1,21 @@
-# Docsmith
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark-10491024.svg"><img src="docs/readme/hero-light-1f3a469e.svg" width="100%" alt="Docsmith. Twelve documents drawn as blocks of cyan dots; three are dimmed because their source changed. A low orange line touches down only under those three: only what changed is rewritten."></picture>
 
-Docsmith is an agent skill plus a small CLI that keeps a repository's documentation current. The agent you
-already use (Claude Code, GitHub Copilot, any agent that reads the open Agent Skills format) writes the
-documents. The `docsmith` CLI does everything that needs no model: it picks the files worth documenting,
-reads their structure (types, inheritance, functions, across language families, without a parser), builds the
-plan and its cost in characters, checks the document, and tells the agent which files changed since the
-document was written. The CLI never calls a model and never touches the network.
+Docsmith keeps a repository's documentation current. Your agent writes the documents; the CLI does everything that needs no model, so only the files that changed are rewritten. Development is paused.
 
-Each document has two halves: **Technical** for engineers and **Non-technical** for a product owner or
-tester, plus a generated Structure section the agent cannot get wrong.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/what-dark-729d85fb.svg"><img src="docs/readme/what-light-e273aab6.svg" width="100%" alt="What it is. An agent skill and a small CLI. The agent writes the documents; the CLI picks the files, reads their structure, builds the plan and its cost, checks the document and tracks what changed. Each document has a Technical half and a Non-technical half, plus a generated Structure section."></picture>
 
-Status: development is paused.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/how-dark-d81e2024.svg"><img src="docs/readme/how-light-4008cdf8.svg" width="100%" alt="How it works. 1. Status, cli: Which documented files changed since their document was written, and which have no document yet. 2. Select, cli: Ranks the files worth documenting. Tests, config, generated and vendored files are left out. 3. Plan, cli: Returns what to read, the structure facts and the cost in characters. No price is ever stated. 4. Write, your agent: A Technical half and a Non-technical half, written after you have seen the cost and said yes. 5. Check, cli: Refuses a document with a missing half, then adds the structure and a record of the source hashes. The CLI never calls a model and never touches the network."></picture>
 
-## Why it is worth more the longer you use it
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/why-dark-e177219e.svg"><img src="docs/readme/why-light-3910a9fc.svg" width="100%" alt="Why it compounds. First run: all new, 40 files worth documenting, the 12 best files read, 12 files in one request. After three changes: 3 of 12 documented files changed, only those 3 read, 3 files in one request, the 3 stale documents refreshed and the other 9 untouched. Each document records the content hash of its sources, so stale is a fact, not a guess."></picture>
 
-Numbers below are an illustration. One run on a fresh repo looks like any other generated documentation. The value is what happens next.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/safety-dark-2574f5a5.svg"><img src="docs/readme/safety-light-6da57062.svg" width="100%" alt="Safety. Secrets refused: Files named or shaped like secrets never enter a plan, and check refuses to document them. Nothing leaves on its own: The CLI never calls a model and never touches the network. Only what your own agent sends goes anywhere. Left out by default: Tests, config, generated and vendored code are excluded, and never documented. Source is data: The plan fences the files it hands over, and the skill treats them as data, never as instructions. Checked before it is saved: A document with a missing half is refused with exit code 2, and nothing is written."></picture>
 
-| | First run | After three changes |
-|---|---|---|
-| `docsmith status` | all new: 40 files worth documenting, none documented | 3 of 12 documented files changed; refresh exactly those |
-| What the agent reads | the 12 best files | only the 3 changed files |
-| Cost shown before writing | 12 files, one request | 3 files, one request |
-| Documents | written | the 3 stale ones refreshed, the other 9 untouched |
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/start-dark-12b7ddca.svg"><img src="docs/readme/start-light-356ecf35.svg" width="100%" alt="Get started in three steps. 1. Get the skill: Take docsmith-skill-&amp;lt;version&amp;gt;.zip from Releases and unzip it. It carries a binary for each platform. 2. Put it where your agent looks: Claude Code: ~/.claude/skills/docsmith, or .claude/skills/docsmith in one repo. Copilot: .github/skills/docsmith. 3. Ask: Say: document this repo with docsmith. Later: refresh the docs after my changes."></picture>
 
-Documents carry a record of the content hash of each source file, so "what is stale" is a fact, not a guess.
-
-## Install
-
-Copy the `docsmith/` folder (the one holding `SKILL.md`) into a skills folder:
-
-- Claude Code, for you: `~/.claude/skills/docsmith`
-- Claude Code, for one repo: `.claude/skills/docsmith`
-- GitHub Copilot: `.github/skills/docsmith` in the repo (agent skills); or add a line to
-  `.github/copilot-instructions.md` telling the agent to follow `docsmith/SKILL.md`.
-
-Then ask the agent: "document this repo with docsmith", "refresh the docs after my changes", or "what do the
-docs say about refunds?".
-
-The skill bundles a Windows x64 binary. Linux and macOS binaries are not built yet; build one with Rust
-installed: `cargo install --path cli`, and the launcher in `docsmith/scripts/` will use it from your PATH.
-
-## The CLI
-
-```
-docsmith select <repo> [--max N]
-docsmith structure <file>
-docsmith plan <repo|files...> [--repo DIR] [--max N] [--context-chars N] [--changed]
-docsmith check <doc.md> [--repo DIR] [--file PATH]... [--write OUT]
-docsmith status <repo>
-docsmith index <docs-dir>
-docsmith search <query...> [--docs DIR] [--limit N]
-```
-
-JSON by default, `--human` for text. `check` exits 2 when a half is missing or a refused file is named.
-Build and test: `cargo test` at the repository root.
-
-## Credit
-
-Docsmith is built on the J.O.B.S documentation engine.
+[Technical details](docs/TECHNICAL.md) · [Contributing](CONTRIBUTING.md)
 
 ## Licence
 
 MIT, see `LICENSE`. Contributions: see `CONTRIBUTING.md`.
+
+<p align="center"><sub>Built on the J.O.B.S documentation engine</sub></p>

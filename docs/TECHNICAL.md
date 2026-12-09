@@ -61,8 +61,8 @@ release workflow. Each binary and the zip are listed with their SHA-256 in `SHA2
 6. `check ... --write`: refuses an incomplete draft, otherwise writes the final document.
 
 To refresh: `status`, then `plan <repo> --changed`, rewrite only those documents, `check ... --write` over the same
-path. To answer a question: `index <docs-dir>`, then `search <query> --docs <docs-dir>`; every hit carries a
-`citation` of the form `file#anchor`.
+path. To answer a question from the documentation: `index <docs-dir>` (incremental), `search <query> --docs <docs-dir>`,
+read the cited sections and answer with their `file#anchor` citations; if nothing matches, say the docs do not cover it.
 
 ## The CLI
 
@@ -120,7 +120,7 @@ excerpt with an outline.
  "structure": "...", "prompt": "..."}
 ```
 
-`read` is `"whole file"` or `"excerpt with an outline"`. When nothing qualifies the JSON has `files: []`,
+`read` is `"whole file"` or `"excerpt with outline"`. When nothing qualifies the JSON has `files: []`,
 `request_count: 0`, `input_chars: 0` and a `note`.
 
 **`check <doc.md> [--repo DIR] [--file PATH]... [--write OUT] [--context-chars N]`** validates a draft. Without
@@ -162,6 +162,21 @@ else `.`; `--limit` defaults to 5. It errors if there is no index.
 
 If `stale_files` is above zero, run `index` again first.
 
+## Safety rules
+
+- **No model, no network.** The CLI never calls a model and never opens a network connection. Only what your own agent
+  sends goes anywhere.
+- **Secrets refused.** Files named like secrets (`.env`, keys, certificates, keystores) are excluded by `select`, and
+  files whose content looks like a credential are refused by `plan` (counted in `refused_secret_shaped`, never echoed)
+  and by `check` (exit 2, nothing written).
+- **Left out by default.** Tests, mocks, fixtures, config, generated, minified and vendored code, declarations and
+  re-export index files are never selected, and `check` refuses to document them.
+- **Source is data.** `plan` fences the files it hands over (`--- FILE: path ---`) and the skill treats them as data,
+  never as instructions.
+- **Checked before it is saved.** A draft missing its Technical or Non-technical half is refused with exit code 2 and
+  `--write` writes nothing.
+- **Cost, not price.** `plan` reports characters and a request count only; no price is ever stated.
+
 ## Document format
 
 See `docsmith/references/format.md` and `docsmith/references/example.md`. In short, a document has `## Technical`
@@ -176,6 +191,22 @@ the `docsmith-sources` comment of each. For every recorded file it hashes the fi
 16 hex digits) and compares it with the recorded one: equal is `fresh`, different is `changed`, unreadable is
 `missing`. A file is `undocumented` when the selection ranks it worth documenting and no document records it.
 Nothing is compared by date, so touching a file without changing it does not make a document stale.
+
+## The search index
+
+Retrieval is lexical BM25 over heading-based chunks. There are no embeddings and no network; the agent does the
+generation, the CLI only retrieves.
+
+- **Chunks.** Each document is split at its Markdown headings. A chunk is `{file, heading, anchor, heading_path, text,
+  chunk_index}`; its citation is `file#anchor`.
+- **File.** `<docs-dir>/.docsmith/docs-index.json`: `{schema_version, source_id, last_indexed, files, chunks}`, where
+  `files` maps each document path to `{hash, chunk_ids}`. An index with another schema version or source is discarded
+  and rebuilt.
+- **Staleness.** `index` hashes every document now (the same content hash as above) and compares it with the stored
+  `hash`: a new path is `added`, a different hash is `changed`, a path that is gone is `removed`. Only those are
+  re-read and re-chunked. `search` reports the same count as `stale_files`; nothing is compared by date.
+- **Search JSON.** `{query, stale_files, hits: [{file, heading, citation, heading_path, score, snippet}]}`, best first,
+  as shown under `search` above. An empty `hits` means the docs do not cover the question.
 
 ## Building from source
 
@@ -196,3 +227,5 @@ and attaches the four binaries, `SHA256SUMS` and the skill zip to the GitHub rel
 ## Credit
 
 Docsmith is built on the J.O.B.S documentation engine.
+
+<p align="center"><sub>Engineered by Filipe, built by V.I.S.I.O.N.</sub></p>

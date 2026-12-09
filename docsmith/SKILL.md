@@ -1,6 +1,6 @@
 ---
 name: docsmith
-description: Documents a code repository, or one file, as a Technical half for engineers and a Non-technical half for product owners and testers, and keeps those documents current. Use when asked to document a repo or a file, to refresh documentation after code changes (only the changed files are redone), or to answer a question about a codebase from its existing docs with cited sections. Inheritance and structure come from a deterministic reader, not from guessing.
+description: Documents a code repository, or one file, as a Technical half for engineers and a Non-technical half for product owners and testers, and keeps those documents current. Use when asked to document a repo or a file, to refresh documentation after code changes (only the changed files are redone), or to answer questions from the documentation ("where is X documented?", "what do the docs say about Y?", "how does Z work according to the docs?") with cited sections, using local BM25 retrieval, no embeddings. Inheritance and structure come from a deterministic reader, not from guessing.
 ---
 
 # Docsmith
@@ -45,10 +45,20 @@ document only if they agree.
 
 ## Answering from the docs
 
-`docsmith index <docs-dir>` is incremental (only changed documents are re-read). Then
-`docsmith search <query> --docs <docs-dir>` returns ranked sections with a `citation` (`file#anchor`).
-Answer from those sections and cite them. If `stale_files` is above zero, re-index first. If nothing
-matches, say the docs do not cover it.
+Use this when the person asks a question the existing documentation might answer, or where something is
+documented. This is the retrieval half of RAG: the CLI retrieves (lexical BM25 over heading-based sections, no
+embeddings, no network) and you generate the answer.
+
+1. **Index if needed.** `docsmith index <docs-dir>`. It is incremental: only added, changed or removed documents
+   are re-read. Run it when no index exists yet, or when a search reports `stale_files` above zero.
+2. **Search.** `docsmith search "<the question, as keywords>" --docs <docs-dir> [--limit N]`. Each hit is a
+   section with a `citation` (`file#anchor`), a `heading_path`, a `score` and a `snippet`. Try a second, differently
+   worded query if the first is thin.
+3. **Read the cited sections.** Open the files at those anchors; the snippet alone is not enough to answer from.
+4. **Answer from them and cite.** Give the answer in your own words, with the `file#anchor` of every section you
+   used. Do not add anything the sections do not say.
+5. **If nothing relevant comes back** (no hits, or none that answer the question), say the documentation does not
+   cover it. Do not fill the gap from guesswork; offer to document the code (`status`, then `plan`).
 
 ## Rules
 

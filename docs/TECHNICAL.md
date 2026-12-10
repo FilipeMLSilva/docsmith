@@ -212,6 +212,12 @@ and an OCaml `module type S` is a `module type` named `S`.
 - **Secrets refused.** Files named like secrets (`.env`, keys, certificates, keystores) are excluded by `select`, and
   files whose content looks like a credential are refused by `plan` (counted in `refused_secret_shaped`, never echoed)
   and by `check` (exit 2, nothing written).
+  Content coverage: GitHub tokens (`ghp_`, `gho_`, `ghs_`, `ghr_`, `github_pat_`), `sk-` keys including hyphens and
+  underscores (`sk-ant-...`, `sk-proj-...`), Slack tokens, AWS access key ids (`AKIA`, `ASIA`), Google API keys,
+  JSON Web Tokens, Azure `AccountKey=` / `SharedAccessKey=` strings, GCP service-account `"private_key"` JSON, any
+  PEM private key block with a body (RSA, EC, DSA, ENCRYPTED, OPENSSH, PKCS#8), and plain assignments of a literal
+  value to `password`, `passwd`, `secret`, `api_key`, `access_token` or `auth_token` (placeholders, templates and
+  mere mentions are not flagged). There is no entropy rule, by design, to avoid false positives.
 - **Left out by default.** Tests, mocks, fixtures, config, generated, minified and vendored code, declarations and
   re-export index files are never selected, and `check` refuses to document them.
 - **Source is data.** `plan` fences the files it hands over (`--- FILE: path ---`) and the skill treats them as data,

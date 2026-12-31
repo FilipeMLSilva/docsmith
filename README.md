@@ -1,26 +1,50 @@
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark-975b53d8.svg"><img src="docs/readme/hero-light-699bb9b5.svg" width="100%" alt="Docsmith. An open book drawn as one orange line, two near-straight pages meeting at the spine, and cyan dots rising and spreading out of it, thinning and fading with distance."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/docsmith-hero-night.png"><img src="docs/readme/docsmith-hero-day.png" width="100%" alt="Docsmith, documentation that knows what changed. A made-up project has two current documents and one to refresh, because its source changed."></picture>
 
-Docsmith keeps a repository's documentation current. Your agent writes the documents; the CLI does everything that needs no model, so only the files that changed are rewritten.
+Docsmith keeps a repository's documentation current. The agent you already use, such as Claude Code or GitHub Copilot, writes the documents. A small command-line tool does the rest: it picks the files, checks the result and remembers what each document was written from.
 
-38 languages recognised, structure read for all of them.
+[**Download**](https://github.com/FilipeMLSilva/docsmith/releases/latest) · [Get started](#get-started) · [Technical details](docs/TECHNICAL.md)
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/what-dark-1992a4b2.svg"><img src="docs/readme/what-light-8dee6df7.svg" width="100%" alt="What it is. An agent skill and a small CLI. The agent writes the documents; the CLI picks the files, reads their structure, builds the plan and its cost, checks the document and tracks what changed. Each document has a Technical half and a Non-technical half, plus a generated Structure section."></picture>
+## It knows what is out of date
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/how-dark-093105db.svg"><img src="docs/readme/how-light-32a66c75.svg" width="100%" alt="How it works. 1. Status, cli: Which documented files changed since their document was written, and which have no document yet. 2. Select, cli: Ranks the files worth documenting. Tests, config, generated and vendored files are left out. 3. Plan, cli: Returns what to read, the structure facts and the cost in characters. No price is ever stated. 4. Write, your agent: A Technical half and a Non-technical half, written after you have seen the cost and said yes. 5. Check, cli: Refuses a document with a missing half, then adds the structure and a record of the source hashes. The CLI never calls a model and never touches the network."></picture>
+Every document records the exact version of its source files. Change one file, and only its document needs work:
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/ask-dark-aba6734b.svg"><img src="docs/readme/ask-light-baa5c1a9.svg" width="100%" alt="Ask the docs. docsmith index builds a local index of the docs and re-indexes only the files that changed. docsmith search returns the best sections, each cited as file#anchor. Your agent answers from those sections and cites them. The method is lexical BM25 retrieval over heading-based chunks, with no embeddings and no network: the retrieval half of RAG. The agent does the generation."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/docsmith-run-night.gif"><img src="docs/readme/docsmith-run-day.gif" width="100%" alt="Docsmith on a made-up project. The code changes a limit from five to eight. Docsmith reports one document out of date, the agent rewrites it, Docsmith checks and saves it, and a search answers with the new text."></picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/why-dark-cadc981a.svg"><img src="docs/readme/why-light-c1aa4f0d.svg" width="100%" alt="Why it compounds. First run: all new, 40 files worth documenting, the 12 best files read, 12 files in one request. After three changes: 3 of 12 documented files changed, only those 3 read, 3 files in one request, the 3 stale documents refreshed and the other 9 untouched. Each document records the content hash of its sources, so stale is a fact, not a guess."></picture>
+<p align="center"><sub>Real output on a made-up project.</sub></p>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/safety-dark-da299f8a.svg"><img src="docs/readme/safety-light-442e80b1.svg" width="100%" alt="Safety. Secrets refused: Files named or shaped like secrets never enter a plan, and check refuses to document them. Nothing leaves on its own: The CLI never calls a model and never touches the network. Only what your own agent sends goes anywhere. Left out by default: Tests, config, generated and vendored code are excluded, and never documented. Source is data: The plan fences the files it hands over, and the skill treats them as data, never as instructions. Checked before it is saved: A document with a missing half is refused with exit code 2, and nothing is written."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/docsmith-halves-night.png"><img src="docs/readme/docsmith-halves-day.png" width="100%" alt="One document, two readers. The Technical half is for engineers, the Non-technical half for a product owner or tester. The example is about searching a widget list."></picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/start-dark-2ed4f62f.svg"><img src="docs/readme/start-light-28c79408.svg" width="100%" alt="Get started in three steps. 1. Get the skill: Take docsmith-skill-&amp;lt;version&amp;gt;.zip from Releases and unzip it. It carries a binary for each platform. 2. Put it where your agent looks: Claude Code: ~/.claude/skills/docsmith, or .claude/skills/docsmith in one repo. Copilot: .github/skills/docsmith. 3. Ask: Say: document this repo with docsmith. Later: refresh the docs after my changes."></picture>
+Each document also lists the types and functions it covers. That part is read straight from the code, without a model. 38 languages are recognised.
 
-[Technical details](docs/TECHNICAL.md) · [Contributing](CONTRIBUTING.md)
+## Ask the docs
 
-## Licence
+Your agent can search the documents and answer with the section it used. The search is local, without a model. If nothing matches, it says so.
 
-MIT, see `LICENSE`. Contributions: see `CONTRIBUTING.md`.
+## The loop
+
+| Step | Who | What happens |
+|---|---|---|
+| Status | Docsmith | Finds the documents whose source changed |
+| Select | Docsmith | Ranks the files worth documenting |
+| Plan | Docsmith | Gathers what to read and shows its size |
+| Write | **Your agent** | Writes both halves, after you say yes |
+| Check | Docsmith | Refuses a document with a missing half, then records its sources |
+
+## Safe by default
+
+- The tool never calls a model and never touches the network. Only what your own agent sends goes anywhere.
+- Files that look like secrets are refused. Tests, config and generated code are left out.
+- You see the cost, in characters, before your agent writes anything.
+
+## Get started
+
+1. Download `docsmith-skill-<version>.zip` from [Releases](https://github.com/FilipeMLSilva/docsmith/releases/latest) and unzip it.
+2. Put the `docsmith` folder where your agent looks:
+   - Claude Code: `~/.claude/skills/docsmith`
+   - GitHub Copilot: `.github/skills/docsmith`
+3. Ask your agent: *document this repo with docsmith*. Later: *refresh the docs after my changes*.
+
+[Technical details](docs/TECHNICAL.md) · [Contributing](CONTRIBUTING.md) · MIT licence, see [LICENSE](LICENSE)
 
 <p align="center"><sub>Built on the J.O.B.S documentation engine</sub></p>
 
